@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -7,6 +7,7 @@ import {
   Printer,
   Search,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { CardTemplate, CostCenter, PrintedCardRecord } from '../types.ts';
 import { apiGet, apiPost } from '../lib/api.ts';
@@ -50,27 +51,45 @@ export function QuickReprintView({
   const [sandboxNotice, setSandboxNotice] = useState(false);
   const [previewSide, setPreviewSide] = useState<'front' | 'back'>('front');
 
+  const searchReqIdRef = useRef(0);
+  const didMountSearchRef = useRef(false);
+
   const runSearch = async (q: string) => {
+    const reqId = ++searchReqIdRef.current;
     setLoading(true);
     try {
       const data = await apiGet<PrintedCardRecord[]>(
         `/api/cards/search?q=${encodeURIComponent(q)}`
       );
+      if (reqId !== searchReqIdRef.current) return;
       setResults(data);
       if (data.length > 0 && !selectedCard) {
         setSelectedCard(data[0]);
         setCostCenterId(data[0].costCenterId);
       }
     } catch (err) {
-      console.error('Search error:', err);
+      if (reqId === searchReqIdRef.current) {
+        console.error('Search error:', err);
+      }
     } finally {
-      setLoading(false);
+      if (reqId === searchReqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    runSearch('');
-  }, []);
+    if (!didMountSearchRef.current) {
+      didMountSearchRef.current = true;
+      runSearch('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      runSearch(query);
+    }, 240);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   const handleSelectPerson = (record: PrintedCardRecord) => {
     setSelectedCard(record);
@@ -188,9 +207,19 @@ export function QuickReprintView({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Ingresa RUT (con o sin puntos) o nombre..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-[#0F2942]"
+                  placeholder="Buscar por nombre, apellido, RUT (con o sin puntos) o carrera..."
+                  className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-[#0F2942]"
                 />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <button
                 type="submit"

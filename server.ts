@@ -997,28 +997,82 @@ app.post('/api/cards/check-duplicates', printRoomSession, async (req: PrintRoomR
   }
 });
 
-// Quick search for single-card reprinting
+const ACCENT_SRC = 'áàäâãéèëêíìïîóòöôõúùüûñç';
+const ACCENT_DST = 'aaaaaeeeeiiiiooooouuuunc';
+
+function foldSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[,;()]+/g, ' ')
+    .trim();
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+function foldedColumn(
+  col:
+    | typeof printedCards.fullName
+    | typeof printedCards.career
+    | typeof printedCards.role
+    | typeof printedCards.costCenterName
+) {
+  return sql`translate(lower(${col}), ${ACCENT_SRC}, ${ACCENT_DST})`;
+}
+
+// Quick search for single-card reprinting (accent-insensitive & flexible RUT matching)
 app.get('/api/cards/search', printRoomSession, async (req: PrintRoomRequest, res) => {
   try {
-    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    const normQ = normalizeRut(q);
+    const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const folded = foldSearchText(rawQ);
+    const tokens = folded.split(/\s+/).filter(Boolean).slice(0, 8);
+    const wholeRutQuery = rawQ.replace(/[^0-9kK]/g, '').toUpperCase();
+    const isPureRutLike =
+      tokens.length > 0 && /^[0-9kK.\-\s]+$/.test(rawQ) && /\d/.test(rawQ);
 
-    const searchConditions = q
-      ? [
-          ilike(printedCards.fullName, `%${q}%`),
-          ilike(printedCards.displayRut, `%${q}%`),
-          ...(normQ ? [ilike(printedCards.normalizedRut, `%${normQ}%`)] : []),
-        ]
-      : [];
+    let whereCondition;
+    if (isPureRutLike && wholeRutQuery.length >= 1) {
+      const rutPattern = `%${escapeLikePattern(wholeRutQuery)}%`;
+      whereCondition = sql`${printedCards.normalizedRut} LIKE ${rutPattern} ESCAPE '\\'`;
+    } else if (tokens.length > 0) {
+      const tokenClauses = tokens.map((token) => {
+        const pattern = `%${escapeLikePattern(token)}%`;
+        const perFieldMatches = [
+          sql`${foldedColumn(printedCards.fullName)} LIKE ${pattern} ESCAPE '\\'`,
+          sql`${foldedColumn(printedCards.career)} LIKE ${pattern} ESCAPE '\\'`,
+          sql`${foldedColumn(printedCards.role)} LIKE ${pattern} ESCAPE '\\'`,
+          sql`${foldedColumn(printedCards.costCenterName)} LIKE ${pattern} ESCAPE '\\'`,
+          sql`lower(${printedCards.displayRut}) LIKE ${pattern} ESCAPE '\\'`,
+        ];
 
-    const rows = q
+        const tokenRut = token.replace(/[^0-9kK]/g, '').toUpperCase();
+        if (tokenRut.length >= 1 && /\d/.test(token)) {
+          const rutPattern = `%${escapeLikePattern(tokenRut)}%`;
+          perFieldMatches.push(
+            sql`${printedCards.normalizedRut} LIKE ${rutPattern} ESCAPE '\\'`
+          );
+        }
+
+        return or(...perFieldMatches)!;
+      });
+      whereCondition = and(...tokenClauses);
+    }
+
+    const rows = whereCondition
       ? await db
           .select()
           .from(printedCards)
-          .where(or(...searchConditions))
+          .where(whereCondition)
           .orderBy(desc(printedCards.createdAt))
-          .limit(30)
-      : await db.select().from(printedCards).orderBy(desc(printedCards.createdAt)).limit(20);
+          .limit(50)
+      : await db
+          .select()
+          .from(printedCards)
+          .orderBy(desc(printedCards.createdAt))
+          .limit(25);
 
     res.json(rows);
   } catch (error) {

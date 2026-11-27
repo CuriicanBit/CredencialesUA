@@ -15,7 +15,6 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Sparkles,
   UserCheck,
   UserX,
 } from 'lucide-react';
@@ -340,77 +339,6 @@ export function BatchWizard({
         })
       );
     }
-  };
-
-  const handleLoadDemoBatch = async () => {
-    setCommittedBatchId(null);
-    setExcelFileName('nomina_secretarias_kinesiologia_demo.xlsx');
-    const demoPhotosByRut: Record<string, { url: string; fileName: string }> = {
-      '204518903': {
-        url: '/src/assets/images/demo_portrait_one_1795549032875.jpg',
-        fileName: '204518903.JPG',
-      },
-      '149081227': {
-        url: '/src/assets/images/demo_portrait_two_1795549032775.jpg',
-        fileName: '149081227.JPG',
-      },
-      '207891234': {
-        url: '/src/assets/images/demo_portrait_three_1795549033380.jpg',
-        fileName: '207891234.JPG',
-      },
-    };
-    const demoPhotosByName: Record<string, { url: string; fileName: string }> = {
-      '204518903.jpg': demoPhotosByRut['204518903'],
-      '149081227.jpg': demoPhotosByRut['149081227'],
-      '207891234.jpg': demoPhotosByRut['207891234'],
-    };
-
-    // Formato clásico popularizado por las secretarías (Nombre, Apellidos, Rut, Funcion, CarreraOFacultad, RutaFoto)
-    const demoRows: Record<string, unknown>[] = [
-      {
-        Nombre: 'VALENTINA PAZ',
-        Apellidos: 'ROJAS MORALES',
-        Rut: '20.451.890-3',
-        Funcion: 'ESTUDIANTE',
-        CarreraOFacultad: 'INGENIERÍA CIVIL INFORMÁTICA',
-        RutaFoto: '204518903.JPG',
-      },
-      {
-        Nombre: 'RODRIGO ALEJANDRO',
-        Apellidos: 'PÉREZ TAPIA',
-        Rut: '14.908.122-7',
-        Funcion: 'DOCENTE TITULAR',
-        CarreraOFacultad: 'INGENIERÍA CIVIL INFORMÁTICA',
-        RutaFoto: '149081227.JPG',
-      },
-      {
-        Nombre: 'FRANCISCA BELÉN',
-        Apellidos: 'CONTRERAS DÍAZ',
-        Rut: '20.789.123-4',
-        Funcion: 'INTERNA',
-        CarreraOFacultad: 'KINESIOLOGÍA',
-        RutaFoto: '207891234.JPG',
-      },
-      {
-        Nombre: 'TOMÁS FELIPE',
-        Apellidos: 'FUENTES VALLEJOS',
-        Rut: '20.519.095-3',
-        Funcion: 'INTERNO',
-        CarreraOFacultad: 'KINESIOLOGÍA',
-        RutaFoto: '205190953.JPG',
-      },
-    ];
-
-    const headers = Object.keys(demoRows[0]);
-    const { mapping: detected, preset } = detectColumnMapping(headers);
-    setRawHeaders(headers);
-    setRawRows(demoRows);
-    setMapping(detected);
-    setDetectedPreset(preset);
-    setPhotoMap(demoPhotosByRut);
-    setPhotoBasenameMap(demoPhotosByName);
-    setPhotoCount(Object.keys(demoPhotosByName).length);
-    await buildDrafts(demoRows, detected, demoPhotosByRut, demoPhotosByName);
   };
 
   const handleDownloadSampleExcel = () => {
@@ -755,14 +683,6 @@ export function BatchWizard({
                 >
                   <Download className="w-3.5 h-3.5" />
                   Planilla óptima (.xlsx)
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLoadDemoBatch}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#A6192E] bg-slate-100 hover:bg-slate-200/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Cargar lote de demostración
                 </button>
               </div>
             </div>
@@ -1508,7 +1428,7 @@ export function BatchWizard({
                       >
                         {costCenters.length === 0 && (
                           <option value={0}>
-                            Sin centros de costo (carga demo o crea uno)
+                            Sin centros de costo (configúralos en Administración)
                           </option>
                         )}
                         {costCenters

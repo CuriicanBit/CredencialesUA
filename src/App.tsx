@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Lock, Sparkles, Unlock } from 'lucide-react';
-import { apiGet, apiPost, setOnAdminUnauthorized } from './lib/api.ts';
+import { Lock, Unlock } from 'lucide-react';
+import { apiGet, setOnAdminUnauthorized } from './lib/api.ts';
 import {
   CardTemplate,
   CostCenter,
@@ -34,7 +34,6 @@ export default function App() {
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
-  const [seeding, setSeeding] = useState(false);
 
   const [template, setTemplate] = useState<CardTemplate | null>(null);
 
@@ -66,18 +65,6 @@ export default function App() {
   useEffect(() => {
     loadBootstrap();
   }, [loadBootstrap]);
-
-  const handleSeedDemo = async () => {
-    setSeeding(true);
-    try {
-      await apiPost('/api/seed');
-      await loadBootstrap();
-    } catch (err) {
-      console.error('Seed error:', err);
-    } finally {
-      setSeeding(false);
-    }
-  };
 
   const navItems: { id: AppTab; label: string }[] = [
     { id: 'wizard', label: 'Nuevo Lote' },
@@ -133,25 +120,13 @@ export default function App() {
 
         {/* Zona 3: 1 acción principal */}
         <div className="flex items-center shrink-0">
-          {bootstrap && !bootstrap.hasData ? (
-            <button
-              type="button"
-              onClick={handleSeedDemo}
-              disabled={seeding}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#A6192E] hover:bg-[#8B1426] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{seeding ? 'Cargando...' : 'Cargar datos demo'}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setActiveTab('wizard')}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#A6192E] hover:bg-[#8B1426] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Nuevo lote
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setActiveTab('wizard')}
+            className="px-4 py-2 text-xs font-medium text-white bg-[#A6192E] hover:bg-[#8B1426] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Nuevo lote
+          </button>
         </div>
       </header>
 
@@ -180,26 +155,27 @@ export default function App() {
       </div>
 
       <main className="flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 lg:px-10 py-8 space-y-6">
-        {/* Invitación inicial amigable si aún no hay centros de costo ni insumos */}
+        {/* Aviso inicial si aún no hay centros de costo ni insumos */}
         {bootstrap && !bootstrap.hasData && (
           <div className="no-print bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                Catálogo inicial de Sede Talca listo para configurar
+                Catálogo inicial de Sede Talca pendiente de configuración
               </p>
               <p className="text-xs text-slate-600 mt-0.5">
-                Carga las facultades, centros de costo, insumos iniciales e
-                historial de ejemplo en un clic, o agrégalos desde Administración.
+                Aún no hay centros de costo ni insumos registrados. Configúralos en
+                Administración antes de emitir lotes.
               </p>
             </div>
             <button
               type="button"
-              onClick={handleSeedDemo}
-              disabled={seeding}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#A6192E] rounded-lg hover:bg-[#8B1426] disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() => {
+                setAdminSection('reports');
+                setActiveTab('admin');
+              }}
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#A6192E] rounded-lg hover:bg-[#8B1426] cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              {seeding ? 'Cargando datos...' : 'Cargar datos de demostración'}
+              Ir a Administración
             </button>
           </div>
         )}
