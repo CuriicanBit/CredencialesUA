@@ -1746,9 +1746,13 @@ export function BatchWizard({
                   )}
 
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Consejo de sala: Al imprimir el PDF o desde pestaña directa,
-                    selecciona la impresora de credenciales, escala al 100% (tamaño
-                    real) y sin márgenes. Luego presiona{' '}
+                    Consejo para impresora Zebra: En el diálogo de impresión elige{' '}
+                    <span className="font-medium text-slate-700">Márgenes: Ninguno</span>,{' '}
+                    <span className="font-medium text-slate-700">Escala: 100%</span> (o{' '}
+                    <span className="font-medium text-slate-700">Predeterminado</span>) y en
+                    impresión a dos caras ajusta{' '}
+                    <span className="font-medium text-slate-700">Borde largo / corto</span>{' '}
+                    según requiera tu modelo Zebra ZC300. Luego presiona{' '}
                     <span className="font-medium text-slate-700">
                       Confirmar y Registrar Impresión
                     </span>{' '}

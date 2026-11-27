@@ -25,7 +25,7 @@ export function injectPrintPageSize(sizeCss: string): void {
     styleEl.id = styleId;
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = `@media print { @page { size: ${sizeCss}; margin: 0; } }`;
+  styleEl.textContent = `@media print { @page { size: ${sizeCss}; margin: 0 !important; } }`;
 }
 
 function hexToRgb(

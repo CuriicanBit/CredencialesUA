@@ -61,41 +61,23 @@ export function CredentialCard({
   const containerStyle: React.CSSProperties =
     mode === 'print'
       ? {
-          width: isHorizontal ? '85.6mm' : '54mm',
-          height: isHorizontal ? '54mm' : '85.6mm',
+          width: '100%',
+          height: '100%',
         }
       : {
           width: `${widthPx * scale}px`,
           height: `${heightPx * scale}px`,
         };
 
-  const innerStyle: React.CSSProperties =
-    mode === 'print'
-      ? {
-          width: `${widthPx}px`,
-          height: `${heightPx}px`,
-          // En modo impresión @media print escalamos de px base a mm exactos con transform o container
-          transform: isHorizontal
-            ? `scale(calc(85.6mm / ${widthPx}px))`
-            : `scale(calc(54mm / ${widthPx}px))`,
-          transformOrigin: 'top left',
-        }
-      : {
-          width: `${widthPx}px`,
-          height: `${heightPx}px`,
-          transform: `scale(${scale})`,
-          transformOrigin: 'top left',
-        };
+  const printUnit = (px: number): string =>
+    mode === 'print' ? `calc(${px} * 100vw / ${widthPx})` : `${px}px`;
 
-  // En modo print sin calc(mm/px) (algunos motores PDF/print prefieren width/height en % directamente):
-  // Usaremos coordenadas porcentuales CSS (`left: x%`, `top: y%`, `width: w%`) sobre `width: 100%; height: 100%`!
-  // Así 100% = 85.6mm x 54mm exactos sin depender de calc(mm/px).
   const rootInnerStyle: React.CSSProperties =
     mode === 'print'
       ? {
           width: '100%',
           height: '100%',
-          fontSize: isHorizontal ? '13.5px' : '13px',
+          fontSize: printUnit(isHorizontal ? 13.5 : 13),
         }
       : {
           width: `${widthPx}px`,
@@ -103,9 +85,9 @@ export function CredentialCard({
           transform: `scale(${scale})`,
           transformOrigin: 'top left',
         };
-  void innerStyle;
 
-  const photoBorderRadius = template.photoShape === 'square' ? '0px' : '14px';
+  const photoBorderRadius =
+    template.photoShape === 'square' ? '0px' : printUnit(14);
 
   const makeInteractiveBoxProps = (key: CardElementKey) => {
     if (!interactive) return {};
@@ -132,7 +114,6 @@ export function CredentialCard({
   ) => {
     if (styleCfg.visible === false) return null;
     const interactiveProps = makeInteractiveBoxProps(key);
-    const fontScaleFactor = mode === 'print' ? 0.83 : 1;
 
     return (
       <div
@@ -144,7 +125,7 @@ export function CredentialCard({
           top: `${styleCfg.y}%`,
           width: `${styleCfg.w}%`,
           color: styleCfg.color,
-          fontSize: `${(styleCfg.fontSize * fontScaleFactor).toFixed(2)}px`,
+          fontSize: printUnit(styleCfg.fontSize),
           fontWeight: styleCfg.bold ? 700 : 400,
           textAlign: styleCfg.align || 'left',
           lineHeight: 1.24,
@@ -295,10 +276,25 @@ export function CredentialCard({
             }}
           >
             <div
-              style={{ backgroundColor: template.primaryColor }}
-              className="px-3.5 py-2 flex items-center gap-2.5 text-white"
+              style={{
+                backgroundColor: template.primaryColor,
+                paddingLeft: printUnit(14),
+                paddingRight: printUnit(14),
+                paddingTop: printUnit(8),
+                paddingBottom: printUnit(8),
+                gap: printUnit(10),
+              }}
+              className="flex items-center text-white"
             >
-              <div className="w-7 h-7 rounded bg-white p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+              <div
+                style={{
+                  width: printUnit(28),
+                  height: printUnit(28),
+                  borderRadius: printUnit(4),
+                  padding: printUnit(2),
+                }}
+                className="bg-white flex items-center justify-center shrink-0 overflow-hidden"
+              >
                 <img
                   src={logoSrc}
                   alt="Logo institucional"
@@ -307,20 +303,30 @@ export function CredentialCard({
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[10.5px] font-semibold leading-tight truncate tracking-tight">
+                <p
+                  style={{ fontSize: printUnit(10.5) }}
+                  className="font-semibold leading-tight truncate tracking-tight"
+                >
                   {template.institutionName}
                 </p>
                 <p
-                  style={{ color: template.accentColor }}
-                  className="text-[9px] font-medium leading-tight truncate mt-0.5 brightness-125"
+                  style={{
+                    color: template.accentColor,
+                    fontSize: printUnit(9),
+                    marginTop: printUnit(2),
+                  }}
+                  className="font-medium leading-tight truncate brightness-125"
                 >
                   {template.subtitleText}
                 </p>
               </div>
             </div>
             <div
-              style={{ backgroundColor: template.accentColor }}
-              className="h-[3px] w-full"
+              style={{
+                backgroundColor: template.accentColor,
+                height: printUnit(3),
+              }}
+              className="w-full"
             />
           </div>
         )}
@@ -329,7 +335,6 @@ export function CredentialCard({
         {front.photo.visible !== false && (() => {
           const photoBorderEnabled = front.photo.borderEnabled !== false;
           const rawBorderWidth = Math.max(0.5, Math.min(8, front.photo.borderWidth ?? 1.5));
-          const scaledBorderWidth = rawBorderWidth * (mode === 'print' ? 0.83 : 1);
           const photoBorderColor = front.photo.borderColor || '#E2E8F0';
           return (
             <div
@@ -342,7 +347,7 @@ export function CredentialCard({
                 height: `${front.photo.h}%`,
                 borderRadius: photoBorderRadius,
                 borderStyle: photoBorderEnabled ? 'solid' : 'none',
-                borderWidth: photoBorderEnabled ? `${scaledBorderWidth.toFixed(2)}px` : '0px',
+                borderWidth: photoBorderEnabled ? printUnit(rawBorderWidth) : '0px',
                 borderColor: photoBorderEnabled ? photoBorderColor : 'transparent',
                 backgroundColor: data.photoUrl ? 'transparent' : '#F1F5F9',
                 boxSizing: 'border-box',
@@ -363,7 +368,9 @@ export function CredentialCard({
               ) : (
                 <div className="flex flex-col items-center justify-center text-slate-400 px-2 text-center">
                   <User className="w-7 h-7 stroke-[1.5]" />
-                  <span className="text-[8px] mt-1 font-medium">Sin foto</span>
+                  <span style={{ fontSize: printUnit(8) }} className="mt-1 font-medium">
+                    Sin foto
+                  </span>
                 </div>
               )}
             </div>
@@ -415,13 +422,22 @@ export function CredentialCard({
               left: 0,
               right: 0,
               zIndex: 10,
+              paddingLeft: printUnit(14),
+              paddingRight: printUnit(14),
+              paddingTop: printUnit(4),
+              paddingBottom: printUnit(4),
+              fontSize: printUnit(8),
             }}
-            className="px-3.5 py-1 bg-slate-50/95 border-t border-slate-100 flex items-center justify-between text-[8px] text-slate-500"
+            className="bg-slate-50/95 border-t border-slate-100 flex items-center justify-between text-slate-500"
           >
             <span className="truncate">{template.footerNote}</span>
             <span
-              style={{ backgroundColor: template.primaryColor }}
-              className="w-2 h-2 rounded-xs shrink-0 ml-2"
+              style={{
+                backgroundColor: template.primaryColor,
+                width: printUnit(8),
+                height: printUnit(8),
+              }}
+              className="rounded-xs shrink-0 ml-2"
             />
           </div>
         )}
