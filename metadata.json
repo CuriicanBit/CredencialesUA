@@ -1,0 +1,6 @@
+{
+  "name": "CredencialZebra Studio",
+  "description": "Sistema corporativo y educacional para generación masiva de credenciales CR80, cruce automático Excel y fotos por RUT, impresión Zebra y control de centros de costo e insumos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
