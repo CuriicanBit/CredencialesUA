@@ -17,6 +17,12 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+export const appSettings = pgTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 export const costCenters = pgTable('cost_centers', {
   id: serial('id').primaryKey(),
   code: text('code').notNull().unique(),

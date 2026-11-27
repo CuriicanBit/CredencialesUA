@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Sparkles } from 'lucide-react';
-import { apiGet, apiPost } from './lib/api.ts';
+import { Lock, Sparkles, Unlock } from 'lucide-react';
+import { apiGet, apiPost, setOnAdminUnauthorized } from './lib/api.ts';
 import {
   CardTemplate,
   CostCenter,
@@ -9,12 +9,13 @@ import {
 } from './types.ts';
 import { BatchWizard } from './components/BatchWizard.tsx';
 import { QuickReprintView } from './components/QuickReprintView.tsx';
-import { CostCentersReportsView } from './components/CostCentersReportsView.tsx';
-import { SuppliesInventoryView } from './components/SuppliesInventoryView.tsx';
-import { TemplateStudioView } from './components/TemplateStudioView.tsx';
+import {
+  AdminConsoleView,
+  AdminSection,
+} from './components/AdminConsoleView.tsx';
 import { DEFAULT_CREST_URL } from './components/CredentialCard.tsx';
 
-type AppTab = 'wizard' | 'reprint' | 'reports' | 'supplies' | 'templates';
+type AppTab = 'wizard' | 'reprint' | 'admin';
 
 interface BootstrapPayload {
   template: CardTemplate;
@@ -27,12 +28,22 @@ interface BootstrapPayload {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('wizard');
+  const [adminSection, setAdminSection] = useState<AdminSection>('templates');
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
 
   const [template, setTemplate] = useState<CardTemplate | null>(null);
+
+  useEffect(() => {
+    setOnAdminUnauthorized(() => {
+      setAdminUnlocked(false);
+    });
+    return () => setOnAdminUnauthorized(null);
+  }, []);
 
   const loadBootstrap = useCallback(async () => {
     setLoadingData(true);
@@ -68,6 +79,12 @@ export default function App() {
     }
   };
 
+  const navItems: { id: AppTab; label: string }[] = [
+    { id: 'wizard', label: 'Nuevo Lote' },
+    { id: 'reprint', label: 'Reimpresión' },
+    { id: 'admin', label: 'Administración' },
+  ];
+
   return (
     <div className="min-h-screen bg-[#F8F9FB] flex flex-col">
       {/* Top Bar Contract: exactamente 3 zonas en 1 sola fila */}
@@ -87,30 +104,28 @@ export default function App() {
           <span>Credenciales UA Talca</span>
         </button>
 
-        {/* Zona 2: Navegación principal separando operación diaria y estudio de plantillas */}
+        {/* Zona 2: Navegación principal (operación diaria + Administración protegida) */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
-          {(
-            [
-              { id: 'wizard', label: 'Nuevo Lote' },
-              { id: 'reprint', label: 'Reimpresión' },
-              { id: 'reports', label: 'Centros y Reportes' },
-              { id: 'supplies', label: 'Insumos' },
-              { id: 'templates', label: 'Plantillas (Admin)' },
-            ] as const
-          ).map((item) => {
+          {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'border-[#A6192E] text-slate-900 font-semibold'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {item.label}
+                {item.id === 'admin' &&
+                  (adminUnlocked ? (
+                    <Unlock className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  ))}
+                <span>{item.label}</span>
               </button>
             );
           })}
@@ -142,26 +157,24 @@ export default function App() {
 
       {/* Navegación móvil compacta */}
       <div className="no-print md:hidden bg-white border-b border-slate-200 px-4 py-2 flex items-center gap-2 overflow-x-auto">
-        {(
-          [
-            { id: 'wizard', label: 'Nuevo Lote' },
-            { id: 'reprint', label: 'Reimpresión' },
-            { id: 'reports', label: 'Centros y Reportes' },
-            { id: 'supplies', label: 'Insumos' },
-            { id: 'templates', label: 'Plantillas (Admin)' },
-          ] as const
-        ).map((item) => (
+        {navItems.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setActiveTab(item.id)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
               activeTab === item.id
                 ? 'bg-[#A6192E] text-white'
                 : 'text-slate-600 bg-slate-100'
             }`}
           >
-            {item.label}
+            {item.id === 'admin' &&
+              (adminUnlocked ? (
+                <Unlock className="w-3 h-3" />
+              ) : (
+                <Lock className="w-3 h-3" />
+              ))}
+            <span>{item.label}</span>
           </button>
         ))}
       </div>
@@ -176,8 +189,7 @@ export default function App() {
               </p>
               <p className="text-xs text-slate-600 mt-0.5">
                 Carga las facultades, centros de costo, insumos iniciales e
-                historial de ejemplo en un clic, o agrégalos manualmente en Centros y
-                Reportes.
+                historial de ejemplo en un clic, o agrégalos desde Administración.
               </p>
             </div>
             <button
@@ -220,7 +232,10 @@ export default function App() {
                   supplies={bootstrap.supplies}
                   operatorDefaultName="Sala de Impresión · Sede Talca"
                   onBatchCommitted={loadBootstrap}
-                  onGoToReports={() => setActiveTab('reports')}
+                  onGoToReports={() => {
+                    setAdminSection('reports');
+                    setActiveTab('admin');
+                  }}
                 />
               )}
 
@@ -233,21 +248,14 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'reports' && (
-                <CostCentersReportsView
-                  costCenters={bootstrap.costCenters}
-                  onCostCentersUpdated={loadBootstrap}
-                />
-              )}
-
-              {activeTab === 'supplies' && (
-                <SuppliesInventoryView onSuppliesChanged={loadBootstrap} />
-              )}
-
-              {activeTab === 'templates' && (
-                <TemplateStudioView
+              {activeTab === 'admin' && (
+                <AdminConsoleView
                   activeDefaultTemplate={template}
-                  onDefaultTemplateChanged={loadBootstrap}
+                  costCenters={bootstrap.costCenters}
+                  initialSection={adminSection}
+                  isUnlocked={adminUnlocked}
+                  onUnlockedChange={setAdminUnlocked}
+                  onDataChanged={loadBootstrap}
                 />
               )}
             </>
@@ -257,3 +265,4 @@ export default function App() {
     </div>
   );
 }
+

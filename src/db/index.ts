@@ -142,6 +142,12 @@ export async function ensureSchemaReady(): Promise<void> {
           created_at TIMESTAMP NOT NULL DEFAULT NOW()
         );
 
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+        );
+
         CREATE TABLE IF NOT EXISTS cost_centers (
           id SERIAL PRIMARY KEY,
           code TEXT NOT NULL UNIQUE,

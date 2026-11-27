@@ -14,7 +14,17 @@ import {
   suppliesInventory,
   supplyMovements,
 } from './src/db/schema.ts';
-import { PrintRoomRequest, printRoomSession } from './src/middleware/auth.ts';
+import {
+  PrintRoomRequest,
+  claimInitialAdminPasscode,
+  getAdminAuthStatus,
+  isRequestAdminAuthorized,
+  printRoomSession,
+  requireAdmin,
+  signAdminToken,
+  updateAdminPasscode,
+  verifyAdminPasscode,
+} from './src/middleware/auth.ts';
 import { normalizeRut } from './src/utils/rut.ts';
 import {
   getDefaultLayoutConfig,
@@ -299,9 +309,136 @@ app.get('/api/bootstrap', printRoomSession, async (_req: PrintRoomRequest, res) 
   }
 });
 
+// Admin authentication & passcode management endpoints
+app.get('/api/admin/status', printRoomSession, async (req: PrintRoomRequest, res) => {
+  try {
+    const [status, unlocked] = await Promise.all([
+      getAdminAuthStatus(),
+      isRequestAdminAuthorized(req),
+    ]);
+    res.json({ ...status, unlocked });
+  } catch (error) {
+    console.error('Admin status error:', error);
+    res.status(500).json({ error: 'No se pudo consultar el estado de administración.' });
+  }
+});
+
+app.post('/api/admin/setup', printRoomSession, async (req: PrintRoomRequest, res) => {
+  try {
+    const status = await getAdminAuthStatus();
+    if (status.envControlled) {
+      return res.status(409).json({
+        error: 'La clave administrativa está controlada por configuración del servidor.',
+      });
+    }
+    if (status.configured) {
+      return res.status(409).json({
+        error: 'La clave administrativa ya fue configurada.',
+      });
+    }
+
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (passcode.length < 4 || passcode.length > 64) {
+      return res.status(400).json({
+        error: 'La clave debe tener entre 4 y 64 caracteres.',
+      });
+    }
+
+    const claimed = await claimInitialAdminPasscode(passcode);
+    if (!claimed) {
+      return res.status(409).json({
+        error: 'La clave administrativa ya fue configurada.',
+      });
+    }
+
+    const token = await signAdminToken();
+    res.status(201).json({ token });
+  } catch (error) {
+    console.error('Admin setup error:', error);
+    res.status(500).json({ error: 'No se pudo configurar la clave de administración.' });
+  }
+});
+
+app.post('/api/admin/login', printRoomSession, async (req: PrintRoomRequest, res) => {
+  try {
+    const status = await getAdminAuthStatus();
+    if (!status.configured) {
+      return res.status(409).json({
+        error: 'Aún no se ha configurado la clave de administración.',
+      });
+    }
+
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!passcode) {
+      return res.status(400).json({ error: 'Ingresa la clave de administración.' });
+    }
+
+    const ok = await verifyAdminPasscode(passcode);
+    if (!ok) {
+      return res.status(401).json({ error: 'Clave de administración incorrecta.' });
+    }
+
+    const token = await signAdminToken();
+    res.json({ token });
+  } catch (error) {
+    console.error('Admin login error:', error);
+    res.status(500).json({ error: 'No se pudo verificar la clave de administración.' });
+  }
+});
+
+app.post(
+  '/api/admin/change-passcode',
+  printRoomSession,
+  requireAdmin,
+  async (req: PrintRoomRequest, res) => {
+    try {
+      const status = await getAdminAuthStatus();
+      if (status.envControlled) {
+        return res.status(400).json({
+          error:
+            'La clave está definida mediante variable de entorno (ADMIN_PASSCODE) y no se puede cambiar desde aquí.',
+        });
+      }
+
+      const currentPasscode =
+        typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode.trim() : '';
+      const newPasscode =
+        typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
+
+      if (!currentPasscode || !(await verifyAdminPasscode(currentPasscode))) {
+        return res.status(401).json({ error: 'La clave actual es incorrecta.' });
+      }
+      if (newPasscode.length < 4 || newPasscode.length > 64) {
+        return res.status(400).json({
+          error: 'La nueva clave debe tener entre 4 y 64 caracteres.',
+        });
+      }
+
+      await updateAdminPasscode(newPasscode);
+      const token = await signAdminToken();
+      res.json({ ok: true, token });
+    } catch (error) {
+      console.error('Admin change passcode error:', error);
+      res.status(500).json({ error: 'No se pudo actualizar la clave de administración.' });
+    }
+  }
+);
+
 // Seed realistic institutional data into PostgreSQL
 app.post('/api/seed', printRoomSession, async (req: PrintRoomRequest, res) => {
   try {
+    const [centerCountRes, supplyCountRes] = await Promise.all([
+      db.select({ count: sql<number>`count(*)::int` }).from(costCenters),
+      db.select({ count: sql<number>`count(*)::int` }).from(suppliesInventory),
+    ]);
+    const hasExistingData =
+      (centerCountRes[0]?.count ?? 0) > 0 || (supplyCountRes[0]?.count ?? 0) > 0;
+    if (hasExistingData && !(await isRequestAdminAuthorized(req))) {
+      return res.status(401).json({
+        error: 'Acceso restringido. Ingresa la clave de administración.',
+      });
+    }
+
     const userId = req.dbUserId!;
     const operatorName = req.operatorLabel || 'Sala de Impresión';
 
@@ -599,7 +736,7 @@ app.get('/api/cost-centers', printRoomSession, async (_req: PrintRoomRequest, re
   }
 });
 
-app.post('/api/cost-centers', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.post('/api/cost-centers', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const { code, name, careerName } = req.body ?? {};
     if (
@@ -634,7 +771,7 @@ app.post('/api/cost-centers', printRoomSession, async (req: PrintRoomRequest, re
   }
 });
 
-app.patch('/api/cost-centers/:id', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.patch('/api/cost-centers/:id', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -664,7 +801,7 @@ app.patch('/api/cost-centers/:id', printRoomSession, async (req: PrintRoomReques
 });
 
 // Template library endpoints (Admin studio)
-app.get('/api/templates', printRoomSession, async (_req: PrintRoomRequest, res) => {
+app.get('/api/templates', printRoomSession, requireAdmin, async (_req: PrintRoomRequest, res) => {
   try {
     await ensureDefaultTemplate();
     const rows = await db
@@ -678,7 +815,7 @@ app.get('/api/templates', printRoomSession, async (_req: PrintRoomRequest, res) 
   }
 });
 
-app.post('/api/templates', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.post('/api/templates', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const payload = buildTemplatePayload(body);
@@ -706,7 +843,7 @@ app.post('/api/templates', printRoomSession, async (req: PrintRoomRequest, res) 
   }
 });
 
-app.put('/api/templates/:id', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.put('/api/templates/:id', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -745,6 +882,7 @@ app.put('/api/templates/:id', printRoomSession, async (req: PrintRoomRequest, re
 app.post(
   '/api/templates/:id/set-default',
   printRoomSession,
+  requireAdmin,
   async (req: PrintRoomRequest, res) => {
     try {
       const id = Number(req.params.id);
@@ -779,7 +917,7 @@ app.post(
   }
 );
 
-app.delete('/api/templates/:id', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.delete('/api/templates/:id', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -1081,7 +1219,7 @@ app.post('/api/batches', printRoomSession, async (req: PrintRoomRequest, res) =>
 });
 
 // Cost center reports & breakdown
-app.get('/api/reports/summary', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.get('/api/reports/summary', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const fromParam = typeof req.query.from === 'string' ? req.query.from : '';
     const toParam = typeof req.query.to === 'string' ? req.query.to : '';
@@ -1198,7 +1336,7 @@ app.get('/api/reports/summary', printRoomSession, async (req: PrintRoomRequest, 
 });
 
 // Supplies & movements endpoints
-app.get('/api/supplies', printRoomSession, async (_req: PrintRoomRequest, res) => {
+app.get('/api/supplies', printRoomSession, requireAdmin, async (_req: PrintRoomRequest, res) => {
   try {
     const [supplies, movements] = await Promise.all([
       db.select().from(suppliesInventory).orderBy(suppliesInventory.category, suppliesInventory.name),
@@ -1228,7 +1366,7 @@ app.get('/api/supplies', printRoomSession, async (_req: PrintRoomRequest, res) =
   }
 });
 
-app.post('/api/supplies', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.post('/api/supplies', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const userId = req.dbUserId!;
     const { sku, name, category, unit, currentStock, minStockThreshold, yieldPerUnit } =
@@ -1284,7 +1422,7 @@ app.post('/api/supplies', printRoomSession, async (req: PrintRoomRequest, res) =
   }
 });
 
-app.post('/api/supplies/:id/movements', printRoomSession, async (req: PrintRoomRequest, res) => {
+app.post('/api/supplies/:id/movements', printRoomSession, requireAdmin, async (req: PrintRoomRequest, res) => {
   try {
     const userId = req.dbUserId!;
     const supplyId = Number(req.params.id);
