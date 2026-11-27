@@ -4,7 +4,6 @@ import dns from 'node:dns/promises';
 import { createServer as createHttpServer } from 'node:http';
 import net from 'node:net';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import { and, desc, eq, gte, inArray, lte, or, ilike, sql } from 'drizzle-orm';
 import { db } from './src/db/index.ts';
 import {
@@ -30,6 +29,10 @@ app.use(express.json({ limit: '20mb' }));
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
+});
+
+app.get('/favicon.ico', (_req, res) => {
+  res.redirect(302, '/assets/aistudio/images_999af511.png');
 });
 
 function isPrivateOrReservedIp(ip: string): boolean {
@@ -1360,6 +1363,7 @@ async function startServer() {
   const httpServer = createHttpServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -1383,4 +1387,9 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export { app };
+export default app;
